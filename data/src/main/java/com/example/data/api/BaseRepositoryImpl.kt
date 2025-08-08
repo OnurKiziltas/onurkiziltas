@@ -1,0 +1,35 @@
+package com.example.data.api
+
+import com.example.domain.models.APIError
+import com.example.domain.models.DataState
+import com.google.gson.Gson
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.*
+import retrofit2.Response
+
+open class BaseRepositoryImpl {
+    protected suspend fun <T> getResult(call: suspend () -> Response<T>): Flow<DataState<T>> {
+        return flow<DataState<T>> {
+            val response = call()
+            if (response.isSuccessful) {
+                val body = response.body()
+                if (body != null) emit(DataState.Success(body))
+                else {
+                    val apiError: APIError =
+                        Gson().fromJson(response.errorBody()?.charStream(), APIError::class.java)
+                    emit(DataState.Error(apiError))
+                }
+            } else {
+                val apiError: APIError =
+                    Gson().fromJson(response.errorBody()?.charStream(), APIError::class.java)
+                emit(DataState.Error(apiError))
+            }
+
+        }
+            .catch {
+                emit(DataState.Error(APIError(-1, it.message ?: it.toString())))
+            }
+            .onStart { emit(DataState.Loading()) }
+            .flowOn(Dispatchers.IO)
+    }
+}
